@@ -23,7 +23,7 @@ export type CustomerRecord = {
 };
 
 export function mapUniqueEmailRow(row: UniqueEmailRow): CustomerRecord {
-  const information = parseInformation(row.information);
+  const information = parseCustomerInformation(row.information);
 
   return {
     id: row.id,
@@ -40,7 +40,7 @@ export function mapUniqueEmailRow(row: UniqueEmailRow): CustomerRecord {
   };
 }
 
-function parseInformation(value: UniqueEmailRow["information"]): Record<string, unknown> {
+export function parseCustomerInformation(value: UniqueEmailRow["information"]): Record<string, unknown> {
   if (!value) {
     return {};
   }

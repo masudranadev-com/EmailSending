@@ -2,11 +2,15 @@ import { NextResponse } from "next/server";
 import type { ResultSetHeader, RowDataPacket } from "mysql2";
 import {
   ContactValidationError,
+  normalizeContacts,
   parseAndNormalizeContacts,
+  type CampaignContactSource,
 } from "../../../lib/campaign-contacts";
 import { databaseError, ValidationError } from "../../../lib/api-response";
+import { clearContactMailStatus } from "../../../lib/campaign-progress";
 import { scheduleCampaignSend } from "../../../lib/campaign-scheduler";
 import { startCampaignSend } from "../../../lib/campaign-sending";
+import { parseCustomerInformation, type UniqueEmailRow } from "../../../lib/customer-records";
 import { query, withTransaction } from "../../../lib/db";
 import { readEmailDeliverySettings } from "../../../lib/email-settings";
 import { parseTargetClientInformation, type TargetClientRow } from "../../../lib/target-clients";
@@ -51,7 +55,7 @@ type TemplateExistsRow = RowDataPacket & {
 
 type CampaignPayload = {
   campaignName: string;
-  contactsSource: "custom" | "target";
+  contactsSource: CampaignContactSource;
   contactsJson: string;
   emailSubject: string;
   fromEmail: string;
@@ -156,6 +160,20 @@ export async function POST(request: Request) {
         if (contacts.length === 0) {
           throw new ValidationError("There are no new target clients available for this campaign.");
         }
+      } else if (payload.contactsSource === "all") {
+        const [customerRows] = await connection.execute<UniqueEmailRow[]>(
+          "SELECT email, information FROM unique_emails ORDER BY id ASC",
+        );
+        const parsed = normalizeContacts(customerRows.map((row) => ({
+          ...parseCustomerInformation(row.information),
+          email: row.email,
+        })));
+        contacts = parsed.contacts.map(clearContactMailStatus);
+        duplicateCount = parsed.duplicateCount;
+        invalidCount = parsed.invalidCount;
+        if (contacts.length === 0) {
+          throw new ValidationError("There are no saved customers with valid email addresses.");
+        }
       }
 
       const [result] = await connection.execute<ResultSetHeader>(
@@ -194,6 +212,10 @@ export async function POST(request: Request) {
           isScheduled ? "scheduled" : "pending",
         ],
       );
+
+      if (payload.contactsSource === "all") {
+        return { campaignId: result.insertId, contacts, uniqueInsertedCount };
+      }
 
       for (let index = 0; index < contacts.length; index += 500) {
         const chunk = contacts.slice(index, index + 500);
@@ -295,7 +317,9 @@ function validateCampaignPayload(payload: unknown): CampaignPayload {
   const data = payload as Record<string, unknown>;
   const campaignName = readString(data.campaignName);
   const contactsJson = readString(data.contactsJson);
-  const contactsSource = data.contactsSource === "target" ? "target" : "custom";
+  const contactsSource = data.contactsSource === "target" || data.contactsSource === "all"
+    ? data.contactsSource
+    : "custom";
   const emailSubject = readString(data.emailSubject);
   const fromName = readString(data.fromName);
   const fromEmail = readString(data.fromEmail);

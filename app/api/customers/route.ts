@@ -1,13 +1,20 @@
 import { NextResponse } from "next/server";
-import type { ResultSetHeader } from "mysql2";
+import type { ResultSetHeader, RowDataPacket } from "mysql2";
 import { query, withTransaction } from "../../../lib/db";
-import { normalizeEmail } from "../../../lib/campaign-contacts";
+import { normalizeContacts, normalizeEmail } from "../../../lib/campaign-contacts";
 import { mapUniqueEmailRow, type UniqueEmailRow } from "../../../lib/customer-records";
 
 export const runtime = "nodejs";
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
+    if (new URL(request.url).searchParams.get("countOnly") === "true") {
+      const rows = await query<(RowDataPacket & { email: string })[]>(
+        "SELECT email FROM unique_emails",
+      );
+      return NextResponse.json({ total: normalizeContacts(rows).contacts.length });
+    }
+
     const rows = await query<UniqueEmailRow[]>(
       `SELECT
         id,

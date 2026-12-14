@@ -30,7 +30,7 @@ DB_PASSWORD=change_me_database_password
 
 BREVO_API_KEY=change_me_brevo_api_key
 SPEED_LIMIT_PER_MINUTE=5
-DAILY_SENDING_LIMIT=200
+DAILY_SENDING_LIMIT=300
 ```
 
 Do not commit `.env` to GitHub.

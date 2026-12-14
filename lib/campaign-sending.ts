@@ -10,7 +10,7 @@ import {
 } from "./campaign-email-messages";
 import { query } from "./db";
 import { readEmailDeliverySettings } from "./email-settings";
-import { readContactMailStatus, readContactProgress } from "./campaign-progress";
+import { clearContactMailStatus, readContactMailStatus, readContactProgress } from "./campaign-progress";
 import {
   releaseDailySendSlot,
   reserveDailySendSlot,
@@ -400,15 +400,6 @@ function readContactFailureReasons(contacts: ContactRecord[]) {
 function isContactDeliveryFinished(contact: ContactRecord) {
   const status = readContactMailStatus(contact);
   return status === "success" || status === "failed" || status === "faild";
-}
-
-function clearContactMailStatus(contact: ContactRecord) {
-  const { mail_error, mail_sent, mail_sent_at, ...rest } = contact;
-  void mail_error;
-  void mail_sent;
-  void mail_sent_at;
-
-  return rest as ContactRecord;
 }
 
 function resetStaleSendingContact(contact: ContactRecord) {

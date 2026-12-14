@@ -7,6 +7,7 @@ const protectedPagePrefixes = [
   "/campaigns",
   "/customer",
   "/template",
+  "/target-customer",
   "/settings",
 ];
 
@@ -16,6 +17,7 @@ const protectedApiPrefixes = [
   "/api/customers",
   "/api/dashboard",
   "/api/settings",
+  "/api/target-clients",
   "/api/templates",
 ];
 
@@ -53,12 +55,14 @@ export const config = {
     "/campaigns/:path*",
     "/customer/:path*",
     "/template/:path*",
+    "/target-customer/:path*",
     "/settings/:path*",
     "/api/campaigns/:path*",
     "/api/contacts/:path*",
     "/api/customers/:path*",
     "/api/dashboard/:path*",
     "/api/settings/:path*",
+    "/api/target-clients/:path*",
     "/api/templates/:path*",
   ],
 };

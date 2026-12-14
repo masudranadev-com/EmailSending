@@ -5,6 +5,8 @@ export type ContactRecord = Record<string, unknown> & {
   email: string;
 };
 
+export type CampaignContactSource = "custom" | "target" | "all";
+
 type UniqueEmailRow = RowDataPacket & {
   email: string;
 };

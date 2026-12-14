@@ -46,3 +46,12 @@ export function readContactMailStatus(contact: Record<string, unknown>) {
   const value = contact.mail_sent;
   return typeof value === "string" ? value.trim().toLowerCase() : "";
 }
+
+export function clearContactMailStatus(contact: ContactRecord): ContactRecord {
+  const { mail_error, mail_sent, mail_sent_at, ...rest } = contact;
+  void mail_error;
+  void mail_sent;
+  void mail_sent_at;
+
+  return rest;
+}
