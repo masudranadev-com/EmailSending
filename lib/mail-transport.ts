@@ -1,6 +1,7 @@
 import nodemailer from "nodemailer";
 import type { EmailDeliverySettings } from "./email-settings";
 import { createRfcMessageId, validateRfcMessageId } from "./campaign-email-messages";
+import { BLACKLISTED_RECIPIENT_REASON, isEmailBlacklisted } from "./email-blacklist";
 
 export type SentEmailResult =
   | {
@@ -16,6 +17,7 @@ export type SentEmailResult =
       reason: string;
       rfcMessageId: string | null;
       status: "failed" | "skipped";
+      blockedByBlacklist?: boolean;
     };
 
 export type CampaignEmailInput = {
@@ -39,6 +41,10 @@ export async function sendInitialCampaignEmail(
   input: CampaignEmailInput,
   settings: EmailDeliverySettings,
 ): Promise<SentEmailResult> {
+  const provider = hasSmtpSettings(settings) ? "brevo_smtp" : "brevo_api";
+  const blocked = await readBlacklistBlock(input, provider);
+  if (blocked) return blocked;
+
   if (hasSmtpSettings(settings)) {
     return sendBrevoSmtpEmail(
       {
@@ -56,6 +62,9 @@ export async function sendThreadedFollowUpEmail(
   input: FollowUpEmailInput,
   settings: EmailDeliverySettings,
 ): Promise<SentEmailResult> {
+  const blocked = await readBlacklistBlock(input, "brevo_smtp", input.messageId);
+  if (blocked) return blocked;
+
   if (!hasSmtpSettings(settings)) {
     return {
       provider: "brevo_smtp",
@@ -68,6 +77,23 @@ export async function sendThreadedFollowUpEmail(
   }
 
   return sendBrevoSmtpEmail(input, settings);
+}
+
+async function readBlacklistBlock(
+  input: CampaignEmailInput,
+  provider: "brevo_api" | "brevo_smtp",
+  rfcMessageId: string | null = null,
+): Promise<SentEmailResult | null> {
+  if (!(await isEmailBlacklisted(input.toEmail))) return null;
+
+  return {
+    blockedByBlacklist: true,
+    provider,
+    providerMessageId: null,
+    reason: BLACKLISTED_RECIPIENT_REASON,
+    rfcMessageId,
+    status: "skipped",
+  };
 }
 
 export function hasSmtpSettings(settings: EmailDeliverySettings) {

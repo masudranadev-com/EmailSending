@@ -10,7 +10,10 @@ export async function GET(request: Request) {
   try {
     if (new URL(request.url).searchParams.get("countOnly") === "true") {
       const rows = await query<(RowDataPacket & { email: string })[]>(
-        "SELECT email FROM unique_emails",
+        `SELECT u.email
+        FROM unique_emails u
+        LEFT JOIN blacklisted_emails b ON b.email = LOWER(u.email)
+        WHERE b.id IS NULL`,
       );
       return NextResponse.json({ total: normalizeContacts(rows).contacts.length });
     }

@@ -27,6 +27,7 @@ type CampaignItem = {
   dailySendingLimit: number;
   failureReason: string;
   failedCount: number;
+  skippedCount: number;
   name: string;
   nextBatchAt: string | null;
   pendingCount: number;
@@ -699,6 +700,7 @@ function formatRecipientProgress(campaign: CampaignItem) {
   const details = [
     `${campaign.pendingCount} pending`,
     campaign.failedCount > 0 ? `${campaign.failedCount} failed` : "",
+    campaign.skippedCount > 0 ? `${campaign.skippedCount} blacklisted` : "",
     campaign.sendingCount > 0 ? `${campaign.sendingCount} sending now` : "",
   ].filter(Boolean);
   const limit =

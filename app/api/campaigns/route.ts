@@ -13,6 +13,7 @@ import { startCampaignSend } from "../../../lib/campaign-sending";
 import { parseCustomerInformation, type UniqueEmailRow } from "../../../lib/customer-records";
 import { query, withTransaction } from "../../../lib/db";
 import { readEmailDeliverySettings } from "../../../lib/email-settings";
+import { readBlacklistedEmailSet } from "../../../lib/email-blacklist";
 import { parseTargetClientInformation, type TargetClientRow } from "../../../lib/target-clients";
 
 export const runtime = "nodejs";
@@ -31,6 +32,7 @@ type CampaignRow = RowDataPacket & {
   recipient_count: number;
   sent_count: number;
   failed_count: number;
+  skipped_count: number;
   sending_count: number;
   pending_count: number;
   template_id: number | null;
@@ -76,6 +78,7 @@ export async function GET() {
         c.recipient_count,
         c.sent_count,
         c.failed_count,
+        c.skipped_count,
         c.sending_count,
         c.pending_count,
         c.template_id,
@@ -128,6 +131,7 @@ export async function POST(request: Request) {
     let contacts: ReturnType<typeof parseAndNormalizeContacts>["contacts"] = [];
     let duplicateCount = 0;
     let invalidCount = 0;
+    let blacklistedCount = 0;
 
     if (payload.contactsSource === "custom") {
       const parsed = parseAndNormalizeContacts(payload.contactsJson);
@@ -176,6 +180,18 @@ export async function POST(request: Request) {
         }
       }
 
+      const blacklistedEmails = await readBlacklistedEmailSet(
+        contacts.map((contact) => contact.email),
+        connection,
+      );
+      blacklistedCount = blacklistedEmails.size;
+      contacts = contacts.filter((contact) => !blacklistedEmails.has(contact.email));
+      if (contacts.length === 0) {
+        throw new ValidationError(
+          "All selected contacts are on the blacklist. No campaign was created.",
+        );
+      }
+
       const [result] = await connection.execute<ResultSetHeader>(
         `INSERT INTO campaign (
         name,
@@ -183,6 +199,7 @@ export async function POST(request: Request) {
         recipient_count,
         sent_count,
         failed_count,
+        skipped_count,
         sending_count,
         pending_count,
         template_id,
@@ -193,11 +210,12 @@ export async function POST(request: Request) {
         is_schedule,
         schedule_date,
         send_status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           payload.campaignName,
           JSON.stringify(contacts),
           contacts.length,
+          0,
           0,
           0,
           0,
@@ -254,6 +272,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         campaignId,
+        blacklistedCount,
         duplicateCount,
         invalidCount,
         message: isScheduled
@@ -278,6 +297,7 @@ function mapCampaignRow(row: CampaignRow, dailySendingLimit: number) {
   const progress = {
     failed: Number(row.failed_count || 0),
     pending: Number(row.pending_count || 0),
+    skipped: Number(row.skipped_count || 0),
     sending: Number(row.sending_count || 0),
     success: Number(row.sent_count || 0),
     total: Number(row.recipient_count || 0),
@@ -294,6 +314,7 @@ function mapCampaignRow(row: CampaignRow, dailySendingLimit: number) {
     dailySendingLimit,
     failureReason: row.failure_reason || row.send_error || "",
     failedCount: progress.failed,
+    skippedCount: progress.skipped,
     nextBatchAt,
     pendingCount: progress.pending,
     sendDate: row.sent_at || row.schedule_date,

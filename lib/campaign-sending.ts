@@ -10,6 +10,7 @@ import {
 } from "./campaign-email-messages";
 import { query } from "./db";
 import { readEmailDeliverySettings } from "./email-settings";
+import { BLACKLISTED_RECIPIENT_REASON, readBlacklistedEmailSet } from "./email-blacklist";
 import { clearContactMailStatus, readContactMailStatus, readContactProgress } from "./campaign-progress";
 import {
   releaseDailySendSlot,
@@ -130,6 +131,22 @@ export async function sendCampaignById(
     const trackedContacts = options.resetRecipientStatuses
       ? contacts.map(clearContactMailStatus)
       : contacts.map(resetStaleSendingContact);
+    const blacklistedEmails = await readBlacklistedEmailSet(
+      trackedContacts.map((contact) => contact.email),
+    );
+    for (let index = 0; index < trackedContacts.length; index += 1) {
+      const contact = trackedContacts[index];
+      if (
+        blacklistedEmails.has(contact.email) &&
+        !isContactDeliveryFinished(contact)
+      ) {
+        trackedContacts[index] = {
+          ...contact,
+          mail_error: BLACKLISTED_RECIPIENT_REASON,
+          mail_sent: "skipped",
+        };
+      }
+    }
     const templateBody = campaign.template_body || "";
     const failureReasons: string[] = [];
     let blockedReason: string | null = null;
@@ -208,6 +225,16 @@ export async function sendCampaignById(
         };
       } else if (result.status === "skipped") {
         await releaseDailySendSlot(dailySlot.reservation);
+        if (result.blockedByBlacklist) {
+          trackedContacts[contactIndex] = {
+            ...contact,
+            mail_error: result.reason,
+            mail_sent: "skipped",
+          };
+          await saveCampaignContacts(campaignId, trackedContacts);
+          continue;
+        }
+
         blockedReason = result.reason;
         failureReasons.push(result.reason);
         trackedContacts[contactIndex] = {
@@ -251,7 +278,7 @@ export async function sendCampaignById(
     const progress = readContactProgress(trackedContacts);
     const sent = progress.success;
     const failed = progress.failed;
-    const skipped = 0;
+    const skipped = progress.skipped;
     const nextBatchAt =
       !wasCancelled && (dailyLimitReached || (!blockedReason && progress.pending > 0))
         ? readNextBatchDate(campaign.schedule_date, startedAt)
@@ -302,6 +329,7 @@ export async function sendCampaignById(
         recipient_count = ?,
         sent_count = ?,
         failed_count = ?,
+        skipped_count = ?,
         sending_count = ?,
         pending_count = ?,
         is_schedule = ?,
@@ -316,6 +344,7 @@ export async function sendCampaignById(
         progress.total,
         progress.success,
         progress.failed,
+        progress.skipped,
         progress.sending,
         progress.pending,
         Boolean(nextBatchAt),
@@ -360,6 +389,7 @@ async function saveCampaignContacts(campaignId: number, contacts: ContactRecord[
       recipient_count = ?,
       sent_count = ?,
       failed_count = ?,
+      skipped_count = ?,
       sending_count = ?,
       pending_count = ?
     WHERE id = ?`,
@@ -368,6 +398,7 @@ async function saveCampaignContacts(campaignId: number, contacts: ContactRecord[
       progress.total,
       progress.success,
       progress.failed,
+      progress.skipped,
       progress.sending,
       progress.pending,
       campaignId,
@@ -388,18 +419,16 @@ function readPendingContactIndexes(contacts: ContactRecord[]) {
 }
 
 function readContactFailureReasons(contacts: ContactRecord[]) {
-  return contacts
-    .map((contact) => contact.mail_error)
-    .filter(
-      (reason): reason is string =>
-        typeof reason === "string" && reason.trim().length > 0,
-    )
-    .map((reason) => reason.trim());
+  return contacts.flatMap((contact) => {
+    if (readContactMailStatus(contact) === "skipped") return [];
+    const reason = contact.mail_error;
+    return typeof reason === "string" && reason.trim() ? [reason.trim()] : [];
+  });
 }
 
 function isContactDeliveryFinished(contact: ContactRecord) {
   const status = readContactMailStatus(contact);
-  return status === "success" || status === "failed" || status === "faild";
+  return status === "success" || status === "failed" || status === "faild" || status === "skipped";
 }
 
 function resetStaleSendingContact(contact: ContactRecord) {

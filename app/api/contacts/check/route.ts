@@ -5,6 +5,7 @@ import {
   parseAndNormalizeContacts,
   removeExistingUniqueEmailContacts,
 } from "../../../../lib/campaign-contacts";
+import { readBlacklistedEmailSet } from "../../../../lib/email-blacklist";
 
 export const runtime = "nodejs";
 
@@ -13,16 +14,23 @@ export async function POST(request: Request) {
     const data = (await request.json()) as Record<string, unknown>;
     const contactsJson = typeof data.contactsJson === "string" ? data.contactsJson : "";
     const { contacts, duplicateCount, invalidCount } = parseAndNormalizeContacts(contactsJson);
+    const blacklistedEmails = await readBlacklistedEmailSet(
+      contacts.map((contact) => contact.email),
+    );
     const { existingCount, uniqueContacts } =
       await removeExistingUniqueEmailContacts(contacts);
+    const allowedContacts = uniqueContacts.filter(
+      (contact) => !blacklistedEmails.has(contact.email),
+    );
 
     return NextResponse.json({
-      contacts: uniqueContacts,
-      contactsJson: JSON.stringify(uniqueContacts, null, 2),
+      contacts: allowedContacts,
+      contactsJson: JSON.stringify(allowedContacts, null, 2),
+      blacklistedCount: blacklistedEmails.size,
       duplicateCount,
       existingCount,
       invalidCount,
-      keptCount: uniqueContacts.length,
+      keptCount: allowedContacts.length,
       totalValidCount: contacts.length,
     });
   } catch (error) {

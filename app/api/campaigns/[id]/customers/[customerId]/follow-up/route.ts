@@ -32,6 +32,10 @@ import {
   sendThreadedFollowUpEmail,
 } from "../../../../../../../lib/mail-transport";
 import { checkRateLimit } from "../../../../../../../lib/rate-limit";
+import {
+  BLACKLISTED_RECIPIENT_REASON,
+  isEmailBlacklisted,
+} from "../../../../../../../lib/email-blacklist";
 
 export const runtime = "nodejs";
 
@@ -74,6 +78,13 @@ export async function POST(request: Request, context: RouteContext) {
       return NextResponse.json(
         { message: "Campaign customer not found." },
         { status: 404 },
+      );
+    }
+
+    if (await isEmailBlacklisted(loaded.contact.email)) {
+      return NextResponse.json(
+        { message: BLACKLISTED_RECIPIENT_REASON },
+        { status: 409 },
       );
     }
 
@@ -170,7 +181,10 @@ export async function POST(request: Request, context: RouteContext) {
         status: "failed",
       });
 
-      return NextResponse.json({ message: result.reason }, { status: 502 });
+      return NextResponse.json(
+        { message: result.reason },
+        { status: result.blockedByBlacklist ? 409 : 502 },
+      );
     }
 
     const savedMessageId = result.rfcMessageId || (shouldSendThreaded ? newMessageId : "");

@@ -4,8 +4,9 @@ import type { ContactRecord } from "./campaign-contacts";
 import { normalizeEmail } from "./campaign-contacts";
 import { query, withTransaction } from "./db";
 import { readContactProgress } from "./campaign-progress";
+import { BLACKLISTED_RECIPIENT_REASON, readBlacklistedEmailSet } from "./email-blacklist";
 
-export type CampaignEmailStatus = "sent" | "failed" | "not_sent" | "sending";
+export type CampaignEmailStatus = "sent" | "failed" | "not_sent" | "sending" | "blacklisted";
 
 export type CampaignCustomerEmail = {
   businessName: string;
@@ -21,7 +22,7 @@ export type CampaignCustomerEmail = {
   requiresThreadingHeaders: boolean;
   sentAt: string | null;
   status: CampaignEmailStatus;
-  statusLabel: "Sent" | "Failed" | "Not Sent" | "Sending";
+  statusLabel: "Sent" | "Failed" | "Not Sent" | "Sending" | "Blacklisted";
 };
 
 export type CampaignEmailList = {
@@ -137,10 +138,15 @@ export async function readCampaignEmailList(
   const page = Math.max(1, Math.floor(options.page || 1));
   const limit = Math.min(50, Math.max(1, Math.floor(options.limit || 50)));
   const contacts = parseCustomers(campaign.customers);
+  const blacklistedEmails = await readBlacklistedEmailSet(
+    contacts.map((contact) => contact.email),
+  );
   const filteredContacts = contacts.filter((contact) => {
     const matchesSearch = search ? contact.email.toLowerCase().includes(search) : true;
     const matchesStatus = statusFilter
-      ? normalizeMailStatus(contact.mail_sent) === statusFilter
+      ? (blacklistedEmails.has(contact.email.toLowerCase())
+          ? "blacklisted"
+          : normalizeMailStatus(contact.mail_sent)) === statusFilter
       : true;
 
     return matchesSearch && matchesStatus;
@@ -158,7 +164,13 @@ export async function readCampaignEmailList(
     },
     emails: filteredContacts
       .slice(startIndex, startIndex + limit)
-      .map((contact) => mapCustomerEmail(contact, campaign.subject)),
+      .map((contact) =>
+        mapCustomerEmail(
+          contact,
+          campaign.subject,
+          blacklistedEmails.has(contact.email.toLowerCase()),
+        ),
+      ),
     pagination: {
       limit,
       page: safePage,
@@ -423,8 +435,9 @@ export async function updateCustomerAfterFollowUp(
 export function mapCustomerEmail(
   contact: ContactRecord,
   campaignSubject: string,
+  blacklisted = false,
 ): CampaignCustomerEmail {
-  const status = normalizeMailStatus(contact.mail_sent);
+  const status = blacklisted ? "blacklisted" : normalizeMailStatus(contact.mail_sent);
   const originalMessageId =
     readNullableString(contact, "thread_root_message_id") ||
     readNullableString(contact, "rfc_message_id") ||
@@ -442,7 +455,9 @@ export function mapCustomerEmail(
     emailSubject,
     followUpCount: readFollowUpCount(contact),
     lastFollowUpAt: readNullableString(contact, "last_follow_up_at"),
-    mailError: readNullableString(contact, "mail_error") || "",
+    mailError:
+      readNullableString(contact, "mail_error") ||
+      (blacklisted ? BLACKLISTED_RECIPIENT_REASON : ""),
     originalMessageId,
     requiresThreadingHeaders: Boolean(originalMessageId),
     sentAt: readNullableString(contact, "mail_sent_at"),
@@ -453,6 +468,10 @@ export function mapCustomerEmail(
 
 export function normalizeMailStatus(value: unknown): CampaignEmailStatus {
   const status = typeof value === "string" ? value.trim().toLowerCase() : "";
+
+  if (status === "skipped") {
+    return "blacklisted";
+  }
 
   if (status === "success") {
     return "sent";
@@ -613,6 +632,7 @@ async function saveCampaignContacts(campaignId: number, contacts: ContactRecord[
       recipient_count = ?,
       sent_count = ?,
       failed_count = ?,
+      skipped_count = ?,
       sending_count = ?,
       pending_count = ?
     WHERE id = ?`,
@@ -621,6 +641,7 @@ async function saveCampaignContacts(campaignId: number, contacts: ContactRecord[
       progress.total,
       progress.success,
       progress.failed,
+      progress.skipped,
       progress.sending,
       progress.pending,
       campaignId,
@@ -722,7 +743,8 @@ function normalizeStatusFilter(value: unknown): CampaignEmailStatus | "" {
     status === "sent" ||
     status === "failed" ||
     status === "not_sent" ||
-    status === "sending"
+    status === "sending" ||
+    status === "blacklisted"
   ) {
     return status;
   }
@@ -763,10 +785,18 @@ function readStatusLabel(status: CampaignEmailStatus): CampaignCustomerEmail["st
     return "Sending";
   }
 
+  if (status === "blacklisted") {
+    return "Blacklisted";
+  }
+
   return "Not Sent";
 }
 
 function readFollowUpDisabledReason(status: CampaignEmailStatus, subject: string) {
+  if (status === "blacklisted") {
+    return "This address is on the blacklist and cannot receive campaign email.";
+  }
+
   if (status !== "sent") {
     return "Follow-up is available only after the original email was sent successfully.";
   }

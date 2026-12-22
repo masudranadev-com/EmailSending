@@ -25,6 +25,12 @@ CREATE TABLE IF NOT EXISTS campaign (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   name VARCHAR(180) NOT NULL,
   customers JSON NOT NULL,
+  recipient_count INT UNSIGNED NOT NULL DEFAULT 0,
+  sent_count INT UNSIGNED NOT NULL DEFAULT 0,
+  failed_count INT UNSIGNED NOT NULL DEFAULT 0,
+  skipped_count INT UNSIGNED NOT NULL DEFAULT 0,
+  sending_count INT UNSIGNED NOT NULL DEFAULT 0,
+  pending_count INT UNSIGNED NOT NULL DEFAULT 0,
   template_id BIGINT UNSIGNED NULL,
   subject VARCHAR(255) NOT NULL,
   from_name VARCHAR(160) NOT NULL,
@@ -44,6 +50,17 @@ CREATE TABLE IF NOT EXISTS campaign (
   KEY campaign_is_schedule_index (is_schedule),
   KEY campaign_send_status_index (send_status),
   CONSTRAINT campaign_customers_json_check CHECK (JSON_VALID(customers))
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS blacklisted_emails (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  email VARCHAR(320) NOT NULL,
+  reason VARCHAR(500) NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY blacklisted_emails_email_unique (email),
+  KEY blacklisted_emails_created_id_index (created_at, id)
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS templates (

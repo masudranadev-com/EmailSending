@@ -3,6 +3,7 @@ import type { ContactRecord } from "./campaign-contacts";
 export type ContactProgress = {
   failed: number;
   pending: number;
+  skipped: number;
   sending: number;
   success: number;
   total: number;
@@ -21,6 +22,8 @@ export function readContactProgress(contacts: ContactRecord[] | unknown[]): Cont
 
       if (status === "success") {
         progress.success += 1;
+      } else if (status === "skipped") {
+        progress.skipped += 1;
       } else if (status === "failed" || status === "faild") {
         progress.failed += 1;
       } else if (status === "sending") {
@@ -35,6 +38,7 @@ export function readContactProgress(contacts: ContactRecord[] | unknown[]): Cont
     {
       failed: 0,
       pending: 0,
+      skipped: 0,
       sending: 0,
       success: 0,
       total: 0,

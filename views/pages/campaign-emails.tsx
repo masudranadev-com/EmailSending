@@ -17,7 +17,7 @@ import {
 import { encodeCustomerRouteId } from "../../lib/customer-route-id";
 import AppShell from "../layouts/app-shell";
 
-type CampaignEmailStatus = "sent" | "failed" | "not_sent" | "sending";
+type CampaignEmailStatus = "sent" | "failed" | "not_sent" | "sending" | "blacklisted";
 
 type CampaignEmail = {
   businessName: string;
@@ -668,6 +668,10 @@ function getStatusClass(status: CampaignEmailStatus) {
 
   if (status === "sending") {
     return "status-badge-info";
+  }
+
+  if (status === "blacklisted") {
+    return "status-badge-error";
   }
 
   return "status-badge-warning";

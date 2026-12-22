@@ -16,16 +16,24 @@ type TargetClientStatsRow = RowDataPacket & {
 export async function GET(request: Request) {
   try {
     const status = new URL(request.url).searchParams.get("status");
+    const excludeBlacklisted =
+      new URL(request.url).searchParams.get("excludeBlacklisted") === "true";
     if (status && status !== "new" && status !== "old") {
       return NextResponse.json({ message: "Status must be new or old." }, { status: 400 });
     }
+    const filters = [
+      status ? "tc.status = ?" : "",
+      excludeBlacklisted ? "b.id IS NULL" : "",
+    ].filter(Boolean);
+    const where = filters.length ? `WHERE ${filters.join(" AND ")}` : "";
 
     const [clients, stats] = await Promise.all([
       query<TargetClientRow[]>(
-        `SELECT id, email, information, status, created_at, updated_at
-        FROM target_clients
-        ${status ? "WHERE status = ?" : ""}
-        ORDER BY updated_at DESC, id DESC`,
+        `SELECT tc.id, tc.email, tc.information, tc.status, tc.created_at, tc.updated_at
+        FROM target_clients tc
+        ${excludeBlacklisted ? "LEFT JOIN blacklisted_emails b ON b.email = LOWER(tc.email)" : ""}
+        ${where}
+        ORDER BY tc.updated_at DESC, tc.id DESC`,
         status ? [status] : [],
       ),
       query<TargetClientStatsRow[]>(

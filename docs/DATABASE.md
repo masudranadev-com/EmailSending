@@ -26,6 +26,12 @@ Columns:
 - `id`
 - `name`
 - `customers`
+- `recipient_count`
+- `sent_count`
+- `failed_count`
+- `skipped_count`
+- `sending_count`
+- `pending_count`
 - `template_id`
 - `subject`
 - `from_name`
@@ -142,6 +148,18 @@ Columns:
 }
 ```
 
+## Blacklisted Emails Table
+
+`blacklisted_emails` stores normalized email addresses that must not receive
+campaign mail. The unique email index makes lookup fast and prevents duplicate
+entries. Campaign creation filters addresses already on the list, and the mail
+transport checks the list again immediately before sending so scheduled and
+already-created campaigns are protected too. Suppressed recipients are saved
+with a `skipped` status and included in the campaign's `skipped_count`.
+
+The blacklist page supports bulk additions, an optional reason, search, and
+removal when an address is intentionally allowed again.
+
 ## Local Docker Development
 
 Run the app and MySQL together:
@@ -210,6 +228,10 @@ docker/mysql/migrations/008_create_campaign_email_messages.sql
 
 ```text
 docker/mysql/migrations/012_create_target_clients.sql
+```
+
+```text
+docker/mysql/migrations/013_add_email_blacklist_and_skipped_count.sql
 ```
 
 The Docker init file runs automatically only the first time the MySQL volume is created.

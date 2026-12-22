@@ -4,6 +4,7 @@ import {
   LayoutDashboard,
   LogOut,
   Mail,
+  Ban,
   Send,
   Settings,
   Target,
@@ -11,7 +12,7 @@ import {
 } from "lucide-react";
 
 type SidebarProps = {
-  activeItem?: "dashboard" | "campaign" | "customer" | "target-customer" | "templates" | "settings";
+  activeItem?: "dashboard" | "campaign" | "customer" | "target-customer" | "blacklist" | "templates" | "settings";
 };
 
 const navigationItems = [
@@ -38,6 +39,12 @@ const navigationItems = [
     label: "Target Customer",
     icon: Target,
     id: "target-customer",
+  },
+  {
+    href: "/blacklist",
+    label: "Blacklist",
+    icon: Ban,
+    id: "blacklist",
   },
   {
     href: "/template",

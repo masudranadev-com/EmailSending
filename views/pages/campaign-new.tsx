@@ -60,7 +60,9 @@ export default function CampaignNewPage() {
 
     const controller = new AbortController();
     const sourceIsAll = contactsSource === "all";
-    const url = sourceIsAll ? "/api/customers?countOnly=true" : "/api/target-clients?status=new";
+    const url = sourceIsAll
+      ? "/api/customers?countOnly=true"
+      : "/api/target-clients?status=new&excludeBlacklisted=true";
     const errorMessage = sourceIsAll ? "Customers could not be loaded." : "Target clients could not be loaded.";
 
     async function loadAudience() {
@@ -227,6 +229,7 @@ export default function CampaignNewPage() {
         [
           `${result.keptCount} new contact(s) remain.`,
           `${result.existingCount} existing email(s) removed.`,
+          result.blacklistedCount ? `${result.blacklistedCount} blacklisted email(s) removed.` : "",
           result.invalidCount ? `${result.invalidCount} invalid item(s) skipped.` : "",
           result.duplicateCount ? `${result.duplicateCount} duplicate item(s) skipped.` : "",
         ]
